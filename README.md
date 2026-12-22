@@ -3,7 +3,7 @@
 
 ## 本地开发
 
-后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。当前支持从单张电商参考图反推中英文绘图提示词，并提供健康检查和接口文档。
+后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。支持从电商参考图反推中英文提示词、纯文字生图和带参考图生图。
 
 使用 Python 3.13 或更高版本。项目依赖与开发依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
 
@@ -24,9 +24,52 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir 
 
 在 `app/api/routes/` 下按业务模块新增路由，在 [app/api/main.py](app/api/main.py) 注册。应用入口 [app/main.py](app/main.py) 统一添加 `/api/v1` 前缀。
 
+反推和生图共用本机 `.env` 中的 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。密钥只保存在服务端，健康检查无需配置模型。
+
+## 生图
+
+`POST /api/v1/images_generate` 使用 `multipart/form-data`。成功时直接返回一张图片，下载文件名为 `generated.png`、`generated.jpeg` 或 `generated.webp`。
+
+| 参数 | 必填 | 用法 |
+| --- | --- | --- |
+| `prompt` | 是 | 非空的生图提示词，原文发送给模型 |
+| `image` | 否 | 0–8 张单帧 PNG、JPEG 或 WebP 参考图，每张最大 15 MB。多张图重复使用 `image` 字段，顺序与上传顺序一致 |
+| `size` | 否 | 图片尺寸，可指定 `1536x1024` 等宽高，或传 `auto` 让模型选择。省略时无图默认 `1024x1024`，有图按首图比例计算 |
+| `quality` | 否 | 图片质量，支持 `auto`、`low`、`medium`、`high`、`xhigh`、`max`，默认 `high` |
+| `output_format` | 否 | 输出格式，支持 `png`、`jpeg`、`webp`，默认 `png` |
+| `complexity` | 否 | 生成前的规划复杂度，支持 `low`、`medium`、`high`，省略时使用模型默认值 |
+
+**纯文字生图**时省略 `image`，默认请求 1024 × 1024 的方图。
+
+```bash
+curl --fail --show-error http://127.0.0.1:8001/api/v1/images_generate \
+  --form-string 'prompt=一台黑色相机置于浅灰色无缝背景上，柔和侧光，写实产品摄影' \
+  --output camera.png
+```
+
+**带图生图**时，指定的 `size` 优先于首图比例。下例使用两张图并指定四个可选参数，单张时只传一个 `image` 即可。
+
+```bash
+curl --fail --show-error http://127.0.0.1:8001/api/v1/images_generate \
+  --form-string 'prompt=保持第一张图的相机构图和外观，采用第二张图的背景与光线' \
+  -F 'image=@/path/to/camera.jpg' \
+  -F 'image=@/path/to/scene.png' \
+  -F 'size=1536x1024' \
+  -F 'quality=high' \
+  -F 'output_format=webp' \
+  -F 'complexity=medium' \
+  --output generated.webp
+```
+
+最终像素尺寸由上游模型决定。若上游返回的格式不同，服务端会将原图转为指定格式，不重复生图。转为 JPEG 时透明区域使用白底。
+
+接口固定使用 Sub2API，模型由 `SUB2API_IMAGE_MODEL` 指定，默认为 `gpt-image-2.5-sunburst`。代码保留了显式调用 OpenAI 的方式，当前接口不读取 OpenAI 密钥，也不会自动切换服务商。请求结束后清理服务器临时文件。
+
+参考图为空或过大返回 `413`，提示词、图片数量或格式有误返回 `422`。上游调用或图片异常返回 `502`，配置缺失、限流或服务繁忙返回 `503`。连接中断或超时返回 `504`，上游可能仍在生成，服务不会自动重试。
+
 ## 提示词反推
 
-`POST /api/v1/prompts_reverse` 使用 `multipart/form-data`。在本机 `.env` 中配置 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。密钥只保存在服务端，健康检查无需这些配置。
+`POST /api/v1/prompts_reverse` 使用 `multipart/form-data`。
 
 | 参数 | 必填 | 用法 |
 | --- | --- | --- |
