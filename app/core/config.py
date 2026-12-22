@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     SUB2API_BASE_URL: str = ""
     SUB2API_API_KEY: SecretStr = SecretStr("")
     SUB2API_ANALYSIS_MODEL: str = "gpt-6.1-sol"
+    SUB2API_IMAGE_MODEL: str = "gpt-image-2.5-sunburst"
 
 
 settings = Settings()

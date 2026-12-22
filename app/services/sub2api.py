@@ -8,6 +8,7 @@ import warnings
 from http.client import HTTPException as HTTPTransportError
 from io import BytesIO
 from pathlib import Path
+from typing import BinaryIO
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -60,9 +61,9 @@ def sub2api_settings() -> tuple[str, str]:
     return base, key
 
 
-def _visual_input(image: Path) -> dict[str, str]:
-    with image.open("rb") as source:
-        data = source.read(MAX_IMAGE_BYTES + 1)
+def read_image(source: BinaryIO) -> tuple[bytes, str, tuple[int, int]]:
+    """读取参考图原始文件、实际媒体类型及按拍摄方向显示的宽高。"""
+    data = source.read(MAX_IMAGE_BYTES + 1)
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise _error(413, "IMAGE_SIZE_INVALID", "参考图须非空且不超过 15 MB")
     try:
@@ -75,6 +76,9 @@ def _visual_input(image: Path) -> dict[str, str]:
                 picture.verify()
             with Image.open(BytesIO(data)) as picture:
                 picture.load()
+                width, height = picture.size
+                if picture.getexif().get(274) in {5, 6, 7, 8}:
+                    width, height = height, width
     except (
         OSError,
         ValueError,
@@ -85,6 +89,12 @@ def _visual_input(image: Path) -> dict[str, str]:
         raise _error(
             422, "INVALID_IMAGE", "请提供有效的 PNG、JPEG 或 WEBP 参考图"
         ) from None
+    return data, mime, (width, height)
+
+
+def _visual_input(image: Path) -> dict[str, str]:
+    with image.open("rb") as source:
+        data, mime, _ = read_image(source)
     return {
         "type": "input_image",
         "detail": "high",
