@@ -10,6 +10,7 @@ dependencies = [
     "pydantic>=2.12,<3",
     "pydantic-settings>=2.12,<3",
     "python-multipart>=0.0.22,<1",
+    "starlette>=0.51.0,<2",
     "uvicorn>=0.43,<1",
 ]
 

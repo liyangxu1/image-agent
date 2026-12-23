@@ -8,8 +8,10 @@
 使用 Python 3.13 或更高版本。项目依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
 
 ```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir app
+python -m app
 ```
+
+开发服务默认监听 `0.0.0.0:8001`，页面和接口共用同一端口。打开根地址会跳转到调试页。需要更换端口时，可直接运行 `python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir app` 并修改 `--port`。
 
 - [图像调试页](http://127.0.0.1:8001/debug) 可上传图片、反推提示词、改写和生图。
 - [Swagger UI](http://127.0.0.1:8001/docs) 可直接调用接口。
@@ -17,7 +19,9 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir 
 - [OpenAPI](http://127.0.0.1:8001/api/v1/openapi.json) 提供接口定义。
 - [健康检查](http://127.0.0.1:8001/api/v1/utils/health-check/) 正常时返回 `true`。
 
-同一局域网的设备可将地址中的 `127.0.0.1` 换成开发机的局域网 IP。开发服务未启用认证，请仅在可信网络中运行。
+同一局域网的设备可访问 `http://<开发机局域网 IP>:8001/`。调试页自动使用当前主机请求接口。其他应用可直接请求 `http://<开发机局域网 IP>:8001/api/v1/` 下的接口。
+
+允许来自本机（`localhost`、`127.0.0.1`、`[::1]`）和私有 IPv4 地址（`10.x.x.x`、`172.16.x.x` 至 `172.31.x.x`、`192.168.x.x`）的 HTTP 或 HTTPS 页面跨域调用。服务未启用认证，调用模型会使用服务端配置的密钥，请仅在可信局域网运行。
 
 ## 图像调试页
 

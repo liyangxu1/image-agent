@@ -72,8 +72,8 @@ main { display: grid; grid-template-columns: 36.2% minmax(0,1fr); min-height: ca
 .field { gap: .44rem }
 .field label, .references label { font-weight: 590; font-size: 1.04rem }
 .analysis-params { display: flex; flex-wrap: wrap; gap: .72rem }
-.analysis-params .field { flex: 1 1 8.5rem }
-.analysis-params .field:first-child { flex: 1.36 1 11.56rem }
+.analysis-params .field { flex: 1 1 9rem }
+.analysis-params .field:first-child { flex: 1.36 1 12.24rem }
 .model-picker, .effort-picker { position: relative }
 .effort-picker select { appearance: none; padding-right: 2.1rem; cursor: pointer }
 .effort-picker select:disabled { color: var(--muted); background: #f7f9f8; cursor: default }
