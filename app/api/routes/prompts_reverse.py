@@ -4,7 +4,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app.services.prompts_reverse import ReversePrompts, reverse_prompts
-from app.services.sub2api import MAX_IMAGE_BYTES
+from app.services.sub2api import MAX_IMAGE_BYTES, OptionalReasoningEffort
 
 router = APIRouter(tags=["prompts"])
 
@@ -30,8 +30,18 @@ async def prompts_reverse(
             pattern=r"\S", description="Sub2API 视觉模型名称", examples=["gpt-6.1-sol"]
         ),
     ],
+    reasoning_effort: Annotated[
+        OptionalReasoningEffort,
+        Form(description="思考程度，可用档位取决于所选模型，留空使用模型默认值"),
+    ] = None,
     prompt: Annotated[
-        str | None, Form(description="附加画面要求，留空时按默认规则反推")
+        str | None, Form(description="附加画面要求，与反推规则一起使用")
+    ] = None,
+    system_prompt: Annotated[
+        str | None,
+        Form(
+            description="本次反推规则，留空使用默认文件。可传纯文本，或包含双语模板的完整规则。"
+        ),
     ] = None,
 ) -> ReversePrompts:
     """提取电商摄影画面，剔除原图中的文字和图形标注，返回中文和 Midjourney 英文提示词。"""
@@ -50,5 +60,10 @@ async def prompts_reverse(
             },
         )
     return await run_in_threadpool(
-        reverse_prompts, image=image.file, model=model, prompt=prompt
+        reverse_prompts,
+        image=image.file,
+        model=model,
+        reasoning_effort=reasoning_effort,
+        prompt=prompt,
+        system_prompt=system_prompt,
     )

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Image Agent · 接口调试</title>
+  <link rel="icon" href="/debug/assets/aperture.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/debug/assets/style.css">
+  <script type="module" src="/debug/assets/main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="/debug/assets/aperture.svg" alt="">Image Agent</div>
+    <nav aria-label="选择接口">
+      <button data-step="reverse" aria-current="page"><i data-icon="ScanSearch"></i>提示词反推</button>
+      <button data-step="rewrite"><i data-icon="FilePenLine"></i>公式改写</button>
+      <button data-step="generate"><i data-icon="Image"></i>图片生成</button>
+    </nav>
+    <div class="tools">
+      <button id="health" title="重新检查服务状态"><span class="dot"></span><span>检查中</span></button>
+      <button id="history" title="历史记录"><i data-icon="History"></i><span>历史记录</span></button>
+      <a href="/docs" target="_blank" rel="noopener" title="接口文档"><i data-icon="BookOpen"></i><span>接口文档</span></a>
+    </div>
+  </header>
+
+  <main>
+    <form id="settings">
+      <div class="heading">
+        <h1 id="settings-title">反推设置</h1>
+        <button type="button" id="reset" class="muted"><i data-icon="RotateCcw"></i>重置</button>
+      </div>
+      <fieldset id="inputs" disabled>
+        <section class="references">
+          <div class="label">
+            <label for="picker">参考图<span class="required" data-for="reverse">*</span></label>
+            <span id="counter" class="muted">0 / 1</span>
+          </div>
+          <input type="file" id="picker" accept="image/png,image/jpeg,image/webp" hidden>
+          <div id="photos"></div>
+          <p class="hint" id="formats">PNG、JPG、WebP · 单张不超过 15 MB</p>
+        </section>
+
+        <div data-for="reverse" class="field">
+          <div class="label"><label for="note">附加要求</label><span class="muted">选填</span></div>
+          <textarea id="note" data-field="prompt" placeholder="例如，保留产品结构，背景改为纯白"></textarea>
+        </div>
+        <div data-for="rewrite" class="field">
+          <label for="original">原始提示词<span class="required">*</span></label>
+          <textarea id="original" data-field="original_prompt" placeholder="输入原始提示词，或从反推结果带入"></textarea>
+        </div>
+        <div data-for="rewrite" class="field">
+          <div class="label">
+            <label for="rule">改写指令</label>
+            <button id="view-formula" class="link" type="button"><i data-icon="BookOpen"></i>编辑改写公式</button>
+          </div>
+          <textarea id="rule" data-field="rewrite_prompt" placeholder="留空使用六要素公式"></textarea>
+        </div>
+        <div data-for="reverse rewrite" class="analysis-params">
+          <div class="field">
+            <label for="model">分析模型<span data-for="reverse" class="required">*</span></label>
+            <div class="model-picker">
+              <input id="model" data-field="model" type="text" role="combobox" aria-controls="models"
+                     aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                     autocapitalize="off" placeholder="默认模型">
+              <button id="model-toggle" type="button" tabindex="-1" aria-label="选择分析模型" aria-controls="models">
+                <i data-icon="ChevronDown"></i>
+              </button>
+              <div id="models" role="listbox" aria-label="可选分析模型" hidden></div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="reasoning-effort">思考程度</label>
+            <div class="effort-picker">
+              <select id="reasoning-effort" data-field="reasoning_effort" disabled>
+                <option value="">模型默认</option>
+              </select>
+              <i data-icon="ChevronDown"></i>
+            </div>
+          </div>
+        </div>
+
+        <div data-for="generate" class="field">
+          <label for="prompt">提示词<span class="required">*</span></label>
+          <textarea id="prompt" data-field="prompt" placeholder="输入生图提示词，可用图一、图二说明各张参考图的用途"></textarea>
+        </div>
+        <div data-for="generate" class="params">
+          <div class="field">
+            <label for="size">图片尺寸</label>
+            <select id="size" data-field="size">
+              <option value="">默认尺寸</option><option value="auto">模型自动 · auto</option>
+              <option value="1024x1024">1024 × 1024</option><option value="1536x1024">1536 × 1024</option>
+              <option value="1024x1536">1024 × 1536</option><option value="2048x2048">2048 × 2048</option>
+              <option value="custom">自定义尺寸</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="quality">图片质量</label>
+            <select id="quality" data-field="quality">
+              <option value="auto">自动 · auto</option><option value="low">低 · low</option>
+              <option value="medium">中 · medium</option><option value="high" selected>高 · high</option>
+              <option value="xhigh">超高 · xhigh</option><option value="max">最高 · max</option>
+            </select>
+          </div>
+          <div class="field wide" id="custom-size" hidden>
+            <label for="pixels">宽 × 高（像素）</label>
+            <input id="pixels" data-field="pixels" placeholder="例如 1536x1024" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="format">输出格式</label>
+            <select id="format" data-field="output_format">
+              <option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="complexity">规划复杂度</label>
+            <select id="complexity" data-field="complexity">
+              <option value="">模型默认</option><option value="low">低 · low</option>
+              <option value="medium">中 · medium</option><option value="high">高 · high</option>
+            </select>
+          </div>
+        </div>
+      </fieldset>
+      <button id="run" class="primary" type="submit" disabled>
+        <i data-icon="Sparkles"></i><span>反推提示词</span><kbd></kbd>
+      </button>
+    </form>
+
+    <section class="workspace" aria-label="接口结果">
+      <div class="heading">
+        <h2 id="result-title">反推结果</h2>
+        <span id="status" role="status"></span>
+        <div class="actions">
+          <button id="toggle" aria-expanded="false" aria-controls="editor" disabled>
+            <i data-icon="FileText"></i>本步提示词<small id="changed" hidden>已修改</small><i data-icon="ChevronDown"></i>
+          </button>
+          <button class="outline" id="copy-all" data-copy="rewritten" hidden><i data-icon="Copy"></i>复制全文</button>
+          <div id="output-tools" hidden>
+            <button id="expand" aria-label="放大查看" title="放大查看"><i data-icon="Maximize2"></i></button>
+            <a id="download" class="outline" download><i data-icon="Download"></i>下载原图</a>
+          </div>
+        </div>
+      </div>
+      <section id="editor" aria-label="本步提示词" hidden>
+        <div class="editor-head">
+          <div id="prompt-tabs" aria-label="提示词分类"></div>
+          <div class="pair">
+            <button id="copy-field"><i data-icon="Copy"></i>复制</button>
+            <button id="restore"><i data-icon="RotateCcw"></i><span>恢复默认</span></button>
+          </div>
+        </div>
+        <textarea id="full-text" spellcheck="false" aria-describedby="scope"></textarea>
+        <div class="editor-foot">
+          <span id="scope"></span>
+          <button id="send-text" class="link">带入生图<i data-icon="ArrowRight"></i></button>
+          <span id="length"></span>
+          <button id="done" class="primary">完成并收起</button>
+        </div>
+      </section>
+
+      <div id="results">
+        <div id="empty">
+          <img alt="" src="/debug/assets/empty.svg">
+          <h3></h3><p class="muted"></p>
+        </div>
+        <div id="error" role="alert" hidden>
+          <i data-icon="CircleAlert"></i><h3>请求失败</h3><p></p>
+          <button id="retry" class="outline"><i data-icon="RotateCcw"></i>重新执行</button>
+        </div>
+        <div id="bilingual" hidden>
+          <section>
+            <div class="label"><h3>中文提示词</h3><button data-copy="prompt_zh"><i data-icon="Copy"></i>复制</button></div>
+            <textarea aria-label="反推中文结果" data-field="prompt_zh"></textarea>
+            <div class="pair">
+              <button id="to-rewrite" class="outline link">去改写<i data-icon="ArrowRight"></i></button>
+              <button id="to-generate" class="outline">去生图<i data-icon="ArrowRight"></i></button>
+            </div>
+          </section>
+          <section>
+            <div class="label"><h3>英文提示词 · Midjourney</h3><button data-copy="prompt_en"><i data-icon="Copy"></i>复制</button></div>
+            <textarea aria-label="反推英文结果" lang="en" data-field="prompt_en"></textarea>
+          </section>
+        </div>
+        <div id="rewritten" hidden>
+          <div class="document">
+            <label for="output-text"><i data-icon="FilePenLine"></i>中文提示词</label>
+            <textarea id="output-text" data-field="rewritten" aria-label="中文改写结果"></textarea>
+          </div>
+          <div class="pair">
+            <label><input type="checkbox" id="carry" checked>同时带入参考图</label>
+            <button id="use-rewrite" class="outline link">去生图<i data-icon="ArrowRight"></i></button>
+          </div>
+        </div>
+        <div id="generated" hidden>
+          <button id="photo" aria-label="放大查看生成的图片"><img id="output-image" alt="生成的图片"></button>
+          <div class="label">
+            <span id="image-info" class="muted"></span>
+            <button id="reuse"><i data-icon="ImagePlus"></i>用作参考图</button>
+          </div>
+        </div>
+      </div>
+      <details id="details">
+        <summary><i data-icon="ChevronDown"></i>请求与响应<code id="endpoint"></code></summary>
+        <div><h3>请求参数</h3><pre id="request"></pre><h3>响应内容</h3><pre id="response"></pre></div>
+      </details>
+    </section>
+  </main>
+  <dialog id="lightbox">
+    <button class="close" aria-label="关闭大图"><i data-icon="X"></i></button>
+    <img alt="图片预览">
+  </dialog>
+  <dialog id="records">
+    <div class="heading"><h2>历史记录</h2><button class="close" aria-label="关闭历史记录"><i data-icon="X"></i></button></div>
+    <div id="entries"></div>
+    <div class="label"><span class="muted">仅保留当前页面最近 20 次请求</span><button id="clear">清空记录</button></div>
+  </dialog>
+  <div id="drag-tip" hidden>松开以添加参考图</div>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

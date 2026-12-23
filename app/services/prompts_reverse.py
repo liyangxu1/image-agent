@@ -22,11 +22,14 @@ class ReversePrompts(BaseModel):
     prompt_en: str = Field(min_length=1, description="Midjourney 英文提示词")
 
 
-def _load_rules() -> tuple[str, ReversePrompts]:
-    # 同一次请求只读取一次文件，保证模型指令和服务端使用同一版模板。
+def _load_rules(system_prompt: str | None = None) -> tuple[str, ReversePrompts | None]:
+    # 自定义规则仅用于当前请求，纯文本直接使用模型双语正文。
+    override = (system_prompt or "").strip()
     try:
-        rules = RULES_PATH.read_text(encoding="utf-8").strip()
+        rules = override or RULES_PATH.read_text(encoding="utf-8").strip()
         instructions, marker, block = rules.rpartition("```json")
+        if override and not marker:
+            return rules, None
         if not marker or not instructions.strip() or not block.endswith("```"):
             raise ValueError("缺少反推规则或文末 JSON 模板")
         templates = ReversePrompts.model_validate_json(block.removesuffix("```"))
@@ -35,6 +38,14 @@ def _load_rules() -> tuple[str, ReversePrompts]:
             if not start.strip(SEPARATORS) or not end.strip(SEPARATORS):
                 raise ValueError("模板必须包含固定开头和禁令")
     except (OSError, ValueError):
+        if override:
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "INVALID_PROMPT_TEMPLATE",
+                    "message": "请保留文末双语 JSON 模板，每种语言各含一个 {content} 占位符，或改用纯文本规则",
+                },
+            ) from None
         raise HTTPException(
             503,
             detail={
@@ -45,14 +56,15 @@ def _load_rules() -> tuple[str, ReversePrompts]:
     return rules, templates
 
 
-def _assemble(text: str, template: str, language_pattern: str) -> str:
+def _assemble(text: str, template: str | None, language_pattern: str) -> str:
     # 模型若回显完整模板，先去掉重复的开头和禁令，再用固定模板组装。
-    start, end = template.split("{content}")
+    start, end = template.split("{content}") if template else ("", "")
     for fragment in (start, end):
-        text = re.sub(
-            re.escape(fragment.strip(SEPARATORS)), "", text, flags=re.IGNORECASE
-        )
-    body = text.strip(SEPARATORS)
+        if fragment:
+            text = re.sub(
+                re.escape(fragment.strip(SEPARATORS)), "", text, flags=re.IGNORECASE
+            )
+    body = text.strip(SEPARATORS) if template else text.strip()
     if "{content}" in body or not re.search(language_pattern, body):
         raise HTTPException(
             502,
@@ -65,9 +77,14 @@ def _assemble(text: str, template: str, language_pattern: str) -> str:
 
 
 def reverse_prompts(
-    *, image: BinaryIO, model: str, prompt: str | None = None
+    *,
+    image: BinaryIO,
+    model: str,
+    prompt: str | None = None,
+    system_prompt: str | None = None,
+    reasoning_effort: sub2api.ReasoningEffort | None = None,
 ) -> ReversePrompts:
-    rules, templates = _load_rules()
+    rules, templates = _load_rules(system_prompt)
 
     # 每次上传使用独立临时文件，不使用客户端文件名，成功或失败后都清理。
     with TemporaryDirectory(prefix="image-agent-reverse-") as directory:
@@ -79,9 +96,16 @@ def reverse_prompts(
             model=model,
             prompt=rules,
             extra_prompt=prompt,
+            reasoning_effort=reasoning_effort,
             output_type=ReversePrompts,
         )
     return ReversePrompts(
-        prompt_zh=_assemble(result.prompt_zh, templates.prompt_zh, r"[\u4e00-\u9fff]"),
-        prompt_en=_assemble(result.prompt_en, templates.prompt_en, r"[A-Za-z]"),
+        prompt_zh=_assemble(
+            result.prompt_zh,
+            templates.prompt_zh if templates else None,
+            r"[\u4e00-\u9fff]",
+        ),
+        prompt_en=_assemble(
+            result.prompt_en, templates.prompt_en if templates else None, r"[A-Za-z]"
+        ),
     )

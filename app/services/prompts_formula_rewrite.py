@@ -45,6 +45,7 @@ def rewrite_formula(
     original_prompt: str,
     rewrite_prompt: str | None = None,
     model: str | None = None,
+    reasoning_effort: sub2api.ReasoningEffort | None = None,
     images: Sequence[BinaryIO] = (),
 ) -> RewrittenPrompt:
     instructions = (rewrite_prompt or "").strip() or _default_formula()
@@ -55,5 +56,6 @@ def rewrite_formula(
         instructions=instructions,
         model=selected_model,
         content=content,
+        reasoning_effort=reasoning_effort,
         output_type=RewrittenPrompt,
     )

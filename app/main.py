@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from fastapi.staticfiles import StaticFiles
 
+from app.api import debug
 from app.api.main import api_router
 from app.core.config import settings
 
@@ -17,3 +19,5 @@ app = FastAPI(
     generate_unique_id_function=custom_generate_unique_id,
 )
 app.include_router(api_router, prefix=settings.API_V1_STR)
+app.include_router(debug.router)
+app.mount("/debug/assets", StaticFiles(directory=debug.WEB_DIR), name="debug-assets")

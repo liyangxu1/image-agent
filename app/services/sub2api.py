@@ -8,20 +8,38 @@ import warnings
 from http.client import HTTPException as HTTPTransportError
 from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO
+from typing import Annotated, BinaryIO, Literal, get_args
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from fastapi import HTTPException
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 15_000_000
 MAX_RESPONSE_BYTES = 2_000_000
+MAX_CATALOG_BYTES = 8_000_000
+
+# 仅保留 Responses 接口的思考档位。Codex 目录中的 ultra 表示多智能体工作流。
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+OptionalReasoningEffort = Annotated[
+    ReasoningEffort | None,
+    BeforeValidator(
+        lambda value: (value.strip() or None) if isinstance(value, str) else value
+    ),
+]
+
+
+class AnalysisModel(BaseModel):
+    """调试页只需要可选的模型名和网关声明的推理档位。"""
+
+    id: str
+    efforts: list[ReasoningEffort]
+    default_effort: ReasoningEffort | None
 
 
 class ReferenceDescription(BaseModel):
@@ -59,6 +77,69 @@ def sub2api_settings() -> tuple[str, str]:
     if not valid or not key:
         raise _error(503, "SUB2API_NOT_CONFIGURED", "请检查服务端 Sub2API 地址及密钥")
     return base, key
+
+
+def _analysis_model(item: dict) -> AnalysisModel | None:
+    name = item.get("slug")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+    if (
+        item.get("visibility", "list") != "list"
+        or item.get("supported_in_api") is False
+    ):
+        return None
+    modalities = item.get("input_modalities")
+    levels = item.get("supported_reasoning_levels")
+    if (
+        not isinstance(modalities, list)
+        or "image" not in modalities
+        or not isinstance(levels, list)
+    ):
+        return None
+    # 网关可能按系列补齐能力。排除缺少结构化输出、仅支持文本或已弃用的型号。
+    if name.startswith(("gpt-5.2-pro", "gpt-5.3-codex-spark", "gpt-5.2-chat-latest")):
+        return None
+    efforts = [
+        level["effort"].strip()
+        for level in levels
+        if isinstance(level, dict)
+        and isinstance(level.get("effort"), str)
+        and level["effort"].strip() in get_args(ReasoningEffort)
+    ]
+    if not any(effort != "none" for effort in efforts):
+        return None
+    default = item.get("default_reasoning_level")
+    return AnalysisModel(
+        id=name, efforts=efforts, default_effort=default if default in efforts else None
+    )
+
+
+def list_analysis_models() -> list[AnalysisModel]:
+    """使用当前密钥所属分组的模型目录，不转发目录中的模型指令。"""
+    base, key = sub2api_settings()
+    request = Request(
+        base + "/models?format=codex",
+        headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
+    )
+    try:
+        opener = build_opener(ProxyHandler({}), NoRedirect())
+        with opener.open(request, timeout=6) as response:
+            body = response.read(MAX_CATALOG_BYTES + 1)
+        if len(body) > MAX_CATALOG_BYTES:
+            raise ValueError("模型目录过大")
+        items = json.loads(body)["models"]
+        if not isinstance(items, list):
+            raise ValueError("模型目录格式不正确")
+    except (OSError, HTTPTransportError, ValueError, TypeError, KeyError):
+        raise _error(
+            502, "MODEL_CATALOG_UNAVAILABLE", "无法读取 Sub2API 模型目录"
+        ) from None
+    models = {}
+    for item in items:
+        if isinstance(item, dict) and (model := _analysis_model(item)):
+            models[model.id] = model
+    return list(models.values())
 
 
 def read_image(source: BinaryIO) -> tuple[bytes, str, tuple[int, int]]:
@@ -129,6 +210,7 @@ def analyze_image[T: BaseModel = ReferenceDescription](
     prompt: str,
     model: str,
     extra_prompt: str | None = None,
+    reasoning_effort: ReasoningEffort | None = None,
     output_type: type[T] = ReferenceDescription,
 ) -> T:
     """固定规则放在指令中，附加要求和参考图作为同一次调用的用户输入。"""
@@ -137,7 +219,11 @@ def analyze_image[T: BaseModel = ReferenceDescription](
     if extra_prompt and extra_prompt.strip():
         content.append({"type": "input_text", "text": extra_prompt.strip()})
     return request_structured(
-        instructions=prompt, model=model, content=content, output_type=output_type
+        instructions=prompt,
+        model=model,
+        content=content,
+        reasoning_effort=reasoning_effort,
+        output_type=output_type,
     )
 
 
@@ -147,6 +233,7 @@ def request_structured[T: BaseModel](
     model: str,
     content: list[dict[str, str]],
     output_type: type[T],
+    reasoning_effort: ReasoningEffort | None = None,
 ) -> T:
     """按指定结构返回模型结果，输入资料与执行指令分别传递。"""
     if not model.strip() or not instructions.strip():
@@ -169,6 +256,9 @@ def request_structured[T: BaseModel](
         },
         "max_output_tokens": 6000,
     }
+    # 不指定时由模型决定，显式传入 "none" 才表示关闭思考。
+    if reasoning_effort is not None:
+        payload["reasoning"] = {"effort": reasoning_effort}
     request_id = uuid.uuid4().hex
     request = Request(
         base + "/responses",

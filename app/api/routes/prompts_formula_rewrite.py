@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.services.prompts_formula_rewrite import RewrittenPrompt, rewrite_formula
+from app.services.sub2api import OptionalReasoningEffort
 
 router = APIRouter(tags=["prompts"])
 
@@ -21,6 +22,9 @@ class RewriteFields(BaseModel):
     )
     model: str | None = Field(
         default=None, description="模型名称，留空使用服务端配置的 Sub2API 分析模型"
+    )
+    reasoning_effort: OptionalReasoningEffort = Field(
+        default=None, description="思考程度，可用档位取决于所选模型，留空使用模型默认值"
     )
 
 
@@ -95,5 +99,6 @@ async def prompts_formula_rewrite(request: Request) -> RewrittenPrompt:
             original_prompt=fields.original_prompt,
             rewrite_prompt=fields.rewrite_prompt,
             model=fields.model,
+            reasoning_effort=fields.reasoning_effort,
             images=images,
         )

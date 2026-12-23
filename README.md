@@ -5,18 +5,31 @@
 
 后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。支持从电商参考图反推中英文提示词、按公式改写中文提示词、纯文字生图和带参考图生图。
 
-使用 Python 3.13 或更高版本。项目依赖与开发依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
+使用 Python 3.13 或更高版本。项目依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
 
 ```bash
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir app
 ```
 
-- [Swagger UI](http://127.0.0.1:8001/docs) 可直接调试接口。
+- [图像调试页](http://127.0.0.1:8001/debug) 可上传图片、反推提示词、改写和生图。
+- [Swagger UI](http://127.0.0.1:8001/docs) 可直接调用接口。
 - [ReDoc](http://127.0.0.1:8001/redoc) 用于浏览接口说明。
 - [OpenAPI](http://127.0.0.1:8001/api/v1/openapi.json) 提供接口定义。
 - [健康检查](http://127.0.0.1:8001/api/v1/utils/health-check/) 正常时返回 `true`。
 
 同一局域网的设备可将地址中的 `127.0.0.1` 换成开发机的局域网 IP。开发服务未启用认证，请仅在可信网络中运行。
+
+## 图像调试页
+
+打开 `/debug`，可单独使用任一接口，也可以从反推开始逐步处理。页面由 FastAPI 直接提供，无需单独启动前端。
+
+- 点击、拖入或粘贴图片（`⌘ V` / `Ctrl V`）。多张图按编号传递，拖动缩略图可调整顺序。点击执行后才会发送图片。
+- 反推和改写都可以搜索、选择或手动填写「分析模型」。服务端从 Sub2API 的 `/v1/models?format=codex` 读取当前分组的模型目录。
+- 「思考程度」按所选模型显示可用档位。选「模型默认」时省略 `reasoning_effort`，选「关闭 · none」时显式关闭思考。切换到不支持当前档位的模型时恢复默认。目录不可用或手填模型未收录时仍可使用模型默认值。
+- 展开「本步提示词」可编辑反推规则、改写公式、输入和已有结果。可复制或恢复原文，编辑不会修改服务端默认文件。
+- 反推结果可带入改写或生图。改写后可选择是否同时带入参考图。每一步均由用户手动执行，支持 `⌘ Enter` / `Ctrl Enter`，在提示词编辑区使用此快捷键会收起编辑区。
+- 生成结果支持放大、下载和用作参考图。展开「请求与响应」可查看请求参数和返回内容，图片显示文件信息。
+- 「历史记录」可回填本页最近 20 次请求的输入和结果。刷新或关闭页面后，草稿与历史记录清空。
 
 ## 配置与路由
 
@@ -35,6 +48,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir 
 | `original_prompt` | 是 | 原始提示词，可按序号说明各张参考图的用途 |
 | `rewrite_prompt` | 否 | 自定义改写指令，填写时替代[默认公式](prompt/prompts_formula_rewrite.md)。省略或留空时读取默认公式，修改文件后下次请求生效 |
 | `model` | 否 | 默认使用 `SUB2API_ANALYSIS_MODEL`。指定模型需支持结构化输出，带图时还需支持图片输入 |
+| `reasoning_effort` | 否 | 思考程度，如 `high`。可用档位随模型变化，省略或留空使用模型默认值 |
 | `image` | 否 | 0–8 张单帧 PNG、JPEG 或 WebP 参考图，每张最大 15 MB。多张图重复提交同名字段，按上传顺序分析 |
 
 纯文字可以提交 JSON 或表单。
@@ -105,7 +119,9 @@ curl --fail --show-error http://127.0.0.1:8001/api/v1/images_generate \
 | --- | --- | --- |
 | `image` | 是 | 一张单帧 PNG、JPEG 或 WebP 文件，最大 15 MB |
 | `model` | 是 | 指定支持图片输入和结构化输出的 Sub2API 模型，例如 `gpt-6.1-sol`。服务不会自动切换模型 |
-| `prompt` | 否 | 仅补充需要调整的画面细节。省略、留空或只传空白均使用默认规则 |
+| `reasoning_effort` | 否 | 思考程度，如 `high`。可用档位随模型变化，省略或留空使用模型默认值 |
+| `prompt` | 否 | 本次附加的画面要求，可与 `system_prompt` 一起传入 |
+| `system_prompt` | 否 | 仅覆盖本次反推规则。省略、留空或只传空白时读取默认文件 |
 
 将命令中的文件路径换成实际参考图路径即可调用。移除最后的 `prompt` 参数即可使用默认规则。
 
@@ -125,6 +141,8 @@ curl http://127.0.0.1:8001/api/v1/prompts_reverse \
 }
 ```
 
-[固定规则与双语模板](prompt/prompts_reverse.md) 每次请求都会重新读取，修改后无需重启。保留文件末尾的 JSON 代码块和每种语言各一个 `{content}` 占位符。服务端将模型返回的正文填入模板，确保固定开头和禁令各出现一次。
+未指定 `system_prompt` 时，每次请求都会重新读取[固定规则与双语模板](prompt/prompts_reverse.md)，无需重启。用纯文本覆盖规则时，直接返回模型的中英文正文，不再拼接默认开头和禁令。例如在上面的命令中增加 `--form-string 'system_prompt=用中英文描述产品结构和布光，重点保留金属纹理。'`。
+
+如需自定义固定开头和结尾，可把完整规则文件作为表单文本传入，例如 `-F 'system_prompt=</path/to/rules.md'`。保留文件末尾的 JSON 代码块和每种语言各一个 `{content}` 占位符。服务端将模型正文填入本次模板。模板格式有误会返回 `422`。
 
 参考图会发送给指定的 [Sub2API 视觉模型](app/services/sub2api.py) 分析，请求结束后清理本机临时文件。图片为空或超过限制返回 `413`，参数或图片无效返回 `422`，上游调用或输出异常返回 `502`，配置缺失、限流或服务繁忙返回 `503`。
