@@ -3,7 +3,7 @@
 
 ## 本地开发
 
-后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。支持从电商参考图反推中英文提示词、纯文字生图和带参考图生图。
+后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。支持从电商参考图反推中英文提示词、按公式改写中文提示词、纯文字生图和带参考图生图。
 
 使用 Python 3.13 或更高版本。项目依赖与开发依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
 
@@ -24,7 +24,37 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir 
 
 在 `app/api/routes/` 下按业务模块新增路由，在 [app/api/main.py](app/api/main.py) 注册。应用入口 [app/main.py](app/main.py) 统一添加 `/api/v1` 前缀。
 
-反推和生图共用本机 `.env` 中的 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。密钥只保存在服务端，健康检查无需配置模型。
+反推、改写和生图共用本机 `.env` 中的 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。密钥只保存在服务端，健康检查无需配置模型。
+
+## 提示词公式改写
+
+`POST /api/v1/prompts_formula_rewrite` 将原始提示词改写为可直接生图的中文提示词。默认按主体、动作、场景与环境、构图、风格和约束六个方面展开，保留产品的形状、结构、颜色、材质和比例。
+
+| 参数 | 必填 | 用法 |
+| --- | --- | --- |
+| `original_prompt` | 是 | 原始提示词，可按序号说明各张参考图的用途 |
+| `rewrite_prompt` | 否 | 自定义改写指令，填写时替代[默认公式](prompt/prompts_formula_rewrite.md)。省略或留空时读取默认公式，修改文件后下次请求生效 |
+| `model` | 否 | 默认使用 `SUB2API_ANALYSIS_MODEL`。指定模型需支持结构化输出，带图时还需支持图片输入 |
+| `image` | 否 | 0–8 张单帧 PNG、JPEG 或 WebP 参考图，每张最大 15 MB。多张图重复提交同名字段，按上传顺序分析 |
+
+纯文字可以提交 JSON 或表单。
+
+```bash
+curl --fail --show-error http://127.0.0.1:8001/api/v1/prompts_formula_rewrite \
+  -H 'Content-Type: application/json' \
+  -d '{"original_prompt":"摄影师在麦田中使用外拍闪光灯拍摄人像，突出灯体和支架连接结构。"}'
+```
+
+带图使用 `multipart/form-data`。下例将第一张图作为产品参考，第二张图作为场景参考。
+
+```bash
+curl --fail --show-error http://127.0.0.1:8001/api/v1/prompts_formula_rewrite \
+  --form-string 'original_prompt=保留第一张图中闪光灯的轮廓、比例、颜色、位置和角度，只把背景换成第二张图中的麦田。' \
+  -F 'image=@/path/to/flash.jpg' \
+  -F 'image=@/path/to/field.png'
+```
+
+成功时只返回 `{"prompt":"改写后的中文提示词"}`。连续改写时，把上一轮的正文和本轮的修改要求一起传入 `original_prompt`。每次请求独立处理，参考图随请求发送给模型，结束后清理临时文件。
 
 ## 生图
 

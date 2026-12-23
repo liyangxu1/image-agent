@@ -1,4 +1,4 @@
-"""从 nw-agent 迁移的 Sub2API 单张参考图分析调用。"""
+"""通过 Sub2API 的 Responses 接口处理文本和参考图。"""
 
 import base64
 import json
@@ -92,9 +92,9 @@ def read_image(source: BinaryIO) -> tuple[bytes, str, tuple[int, int]]:
     return data, mime, (width, height)
 
 
-def _visual_input(image: Path) -> dict[str, str]:
-    with image.open("rb") as source:
-        data, mime, _ = read_image(source)
+def image_input(source: BinaryIO) -> dict[str, str]:
+    """将参考图文件转换为 Responses 接口的图片输入。"""
+    data, mime, _ = read_image(source)
     return {
         "type": "input_image",
         "detail": "high",
@@ -132,16 +132,30 @@ def analyze_image[T: BaseModel = ReferenceDescription](
     output_type: type[T] = ReferenceDescription,
 ) -> T:
     """固定规则放在指令中，附加要求和参考图作为同一次调用的用户输入。"""
-    if not model.strip() or not prompt.strip():
-        raise _error(422, "INVALID_MODEL_INPUT", "模型和提示词不能为空")
-    base, key = sub2api_settings()
-    content = [_visual_input(image)]
+    with image.open("rb") as source:
+        content = [image_input(source)]
     if extra_prompt and extra_prompt.strip():
         content.append({"type": "input_text", "text": extra_prompt.strip()})
+    return request_structured(
+        instructions=prompt, model=model, content=content, output_type=output_type
+    )
+
+
+def request_structured[T: BaseModel](
+    *,
+    instructions: str,
+    model: str,
+    content: list[dict[str, str]],
+    output_type: type[T],
+) -> T:
+    """按指定结构返回模型结果，输入资料与执行指令分别传递。"""
+    if not model.strip() or not instructions.strip():
+        raise _error(422, "INVALID_MODEL_INPUT", "模型和提示词不能为空")
+    base, key = sub2api_settings()
     payload = {
         "model": model.strip(),
         "store": False,
-        "instructions": prompt,
+        "instructions": instructions,
         "input": [{"role": "user", "content": content}],
         "text": {
             "format": {
