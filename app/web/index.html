@@ -15,6 +15,7 @@
       <button data-step="reverse" aria-current="page"><i data-icon="ScanSearch"></i>提示词反推</button>
       <button data-step="rewrite"><i data-icon="FilePenLine"></i>公式改写</button>
       <button data-step="generate"><i data-icon="Image"></i>图片生成</button>
+      <button data-step="retouch"><i data-icon="ScanFace"></i>人像精修</button>
     </nav>
     <div class="tools">
       <button id="health" title="重新检查服务状态"><span class="dot"></span><span>检查中</span></button>
@@ -32,7 +33,7 @@
       <fieldset id="inputs" disabled>
         <section class="references">
           <div class="label">
-            <label for="picker">参考图<span class="required" data-for="reverse">*</span></label>
+            <label for="picker"><span data-for="reverse rewrite generate">参考图</span><span data-for="retouch" hidden>人像照片</span><span class="required" data-for="reverse retouch">*</span></label>
             <span id="counter" class="muted">0 / 1</span>
           </div>
           <input type="file" id="picker" accept="image/png,image/jpeg,image/webp" hidden>
@@ -83,7 +84,11 @@
           <label for="prompt">提示词<span class="required">*</span></label>
           <textarea id="prompt" data-field="prompt" placeholder="输入生图提示词，可用图一、图二说明各张参考图的用途"></textarea>
         </div>
-        <div data-for="generate" class="params">
+        <div data-for="retouch" class="field" hidden>
+          <div class="label"><label for="retouch-prompt">补充要求</label><span class="muted">选填</span></div>
+          <textarea id="retouch-prompt" data-field="prompt" placeholder="留空使用默认精修规则，例如可补充「保留雀斑」"></textarea>
+        </div>
+        <div data-for="generate retouch" class="params">
           <div class="field">
             <label for="size">图片尺寸</label>
             <select id="size" data-field="size">
@@ -194,7 +199,10 @@
           <button id="photo" aria-label="放大查看生成的图片"><img id="output-image" alt="生成的图片"></button>
           <div class="label">
             <span id="image-info" class="muted"></span>
-            <button id="reuse"><i data-icon="ImagePlus"></i>用作参考图</button>
+            <div class="pair">
+              <button id="reuse"><i data-icon="ImagePlus"></i>用作参考图</button>
+              <button id="to-retouch" class="link" data-for="generate"><i data-icon="ScanFace"></i>去精修</button>
+            </div>
           </div>
         </div>
       </div>

@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.images import ImageFile, single_image_file
 from app.services.prompts_reverse import ReversePrompts, reverse_prompts
-from app.services.sub2api import MAX_IMAGE_BYTES, OptionalReasoningEffort
+from app.services.sub2api import OptionalReasoningEffort
 
 router = APIRouter(tags=["prompts"])
 
@@ -21,9 +22,7 @@ router = APIRouter(tags=["prompts"])
 )
 async def prompts_reverse(
     request: Request,
-    image: Annotated[
-        UploadFile, File(description="一张 PNG、JPEG 或 WebP 参考图，最大 15 MB")
-    ],
+    image: ImageFile,
     model: Annotated[
         str,
         Form(
@@ -45,23 +44,10 @@ async def prompts_reverse(
     ] = None,
 ) -> ReversePrompts:
     """提取电商摄影画面，剔除原图中的文字和图形标注，返回中文和 Midjourney 英文提示词。"""
-    # 单值文件参数默认只取最后一个，显式拒绝同名重复上传。
-    form = await request.form()
-    if len(form.getlist("image")) != 1:
-        raise HTTPException(
-            422, detail={"code": "INVALID_IMAGE_COUNT", "message": "请只上传一张参考图"}
-        )
-    if image.size is not None and not 0 < image.size <= MAX_IMAGE_BYTES:
-        raise HTTPException(
-            413,
-            detail={
-                "code": "IMAGE_SIZE_INVALID",
-                "message": "参考图须非空且不超过 15 MB",
-            },
-        )
+    source = await single_image_file(request, image)
     return await run_in_threadpool(
         reverse_prompts,
-        image=image.file,
+        image=source,
         model=model,
         reasoning_effort=reasoning_effort,
         prompt=prompt,

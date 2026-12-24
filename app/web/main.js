@@ -1,7 +1,7 @@
 import { $, all, icon, notify, readableSize, shortcut, showImage } from "./ui.js"
 import { applyResult, createStep, describe, execute, fromRecord, ready, snapshot, steps } from "./workflow.js"
 import { bindPrompts, closeEditor } from "./prompts.js"
-import { renderImages } from "./images.js"
+import { addImages, renderImages } from "./images.js"
 import { closeModels, loadModels, syncEfforts } from "./models.js"
 
 const work = {}
@@ -49,9 +49,12 @@ function showResult() {
   $("#error p").textContent = last?.error || ""
   $("#bilingual").hidden = !(success && id === "reverse")
   $("#copy-all").hidden = $("#rewritten").hidden = !(success && id === "rewrite")
-  $("#output-tools").hidden = $("#generated").hidden = !(success && id === "generate")
+  $("#output-tools").hidden = $("#generated").hidden = !(success && last.file)
   if (success && last.file) {
     outputURL = URL.createObjectURL(last.file)
+    const label = id === "retouch" ? "精修后的图片" : "生成的图片"
+    $("#photo").setAttribute("aria-label", "放大查看" + label)
+    $("#output-image").alt = label
     $("#output-image").src = outputURL
     $("#download").href = outputURL
     $("#download").download = last.file.name
@@ -79,7 +82,7 @@ function display(step) {
   $("#carry").checked = step.carry
   bindPrompts(step, config, updateInputs, transfer)
   closeModels()
-  if (step.id !== "generate") syncEfforts(step.values.reasoning_effort)
+  if ("reasoning_effort" in step.values) syncEfforts(step.values.reasoning_effort)
   renderImages(step, updateInputs)
   showResult()
   updateInputs()
@@ -196,6 +199,14 @@ $("#settings").onsubmit = event => { event.preventDefault(); submit() }
 $("#to-rewrite").onclick = () => transfer("rewrite", "prompt_zh")
 $("#to-generate").onclick = () => transfer("generate", "prompt_zh")
 $("#use-rewrite").onclick = () => transfer("generate", "rewritten")
+$("#to-retouch").onclick = () => {
+  const target = work.retouch
+  if (target.pending) return notify("人像精修正在执行，请稍后再试")
+  if (target.files.length && !confirm("替换精修页已有的照片？补充要求和参数会保留。")) return
+  if (!addImages(target, [active.last.file])) return
+  target.last = null
+  switchTo(target)
+}
 $("#carry").onchange = event => { active.carry = event.target.checked }
 $("#expand").onclick = $("#photo").onclick = () => showImage(outputURL)
 $("#retry").onclick = submit

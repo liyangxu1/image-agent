@@ -3,6 +3,7 @@ import { $, all, copy, notify } from "./ui.js"
 const fields = {
   system_prompt: "反推规则", prompt_zh: "中文结果", prompt_en: "英文结果",
   original_prompt: "原始提示词", rewrite_prompt: "改写公式", rewritten: "改写结果",
+  retouch_rules: "默认精修规则",
 }
 const editor = $("#editor")
 const toggle = $("#toggle")
@@ -14,10 +15,12 @@ let step, config, current, changed, send
 function defaultText(key) {
   if (key === "system_prompt") return config.reverse
   if (key === "rewrite_prompt") return config.formula
+  if (key === "retouch_rules") return config.retouch
   return ""
 }
 
 function name(key) {
+  if (key === "prompt" && step.id === "retouch") return "补充要求"
   return fields[key] || (step.id === "reverse" ? "附加要求" : "生图提示词")
 }
 
@@ -26,6 +29,8 @@ function modified(key) {
 }
 
 function availableFields() {
+  // 精修规则由服务端读取，仅供查看，不作为请求参数。
+  if (step.id === "retouch") return [...step.inputs, "retouch_rules"]
   return step.last?.output ? [...step.inputs, ...step.outputs] : step.inputs
 }
 
@@ -57,14 +62,18 @@ function sync(key, value, source) {
 function selectField(key) {
   current = key
   const isRule = key === "system_prompt" || key === "rewrite_prompt"
-  const isExtra = key === "prompt" && step.id === "reverse"
+  const isExtra = key === "prompt" && (step.id === "reverse" || step.id === "retouch")
   const isOutput = step.outputs.includes(key)
-  text.setAttribute("aria-label", "编辑" + name(key))
+  const readOnly = key === "retouch_rules"
+  text.readOnly = restore.hidden = readOnly
+  text.setAttribute("aria-label", (readOnly ? "查看" : "编辑") + name(key))
   text.value = step.values[key] || defaultText(key)
-  text.placeholder = isRule ? "输入本次规则，留空使用默认文件" : "输入" + name(key)
+  text.placeholder = readOnly ? "默认精修规则暂不可用" : isRule ? "输入本次规则，留空使用默认文件" : "输入" + name(key)
   text.scrollTop = 0
   text.setSelectionRange(0, 0)
-  if (isRule) {
+  if (readOnly) {
+    $("#scope").textContent = "默认规则只读，补充要求会追加在规则之后"
+  } else if (isRule) {
     $("#scope").textContent = "仅本次调试生效，不修改默认文件"
   } else {
     $("#scope").textContent = isOutput ? "下一步将使用编辑后的提示词" : "与表单输入同步"

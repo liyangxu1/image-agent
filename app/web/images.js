@@ -7,18 +7,22 @@ let step, onChange
 let dragIndex = null
 let previews = []
 
-function addFiles(files) {
-  if (!step || step.pending || !files.length) return
-  const next = step.limit === 1 ? [...files] : [...step.files, ...files]
-  if (next.length > step.limit) {
-    return notify(step.limit === 1 ? "反推一次只能使用一张参考图" : "最多上传 8 张参考图，请先移除部分图片")
+export function addImages(target, files) {
+  if (!target || target.pending || !files.length) return
+  const next = target.limit === 1 ? [...files] : [...target.files, ...files]
+  if (next.length > target.limit) {
+    return notify(target.limit === 1 ? target.title + "一次只能使用一张图片" : "最多上传 8 张参考图，请先移除部分图片")
   }
   if (next.some(file => !["image/png", "image/jpeg", "image/webp"].includes(file.type))) {
     return notify("请选择 PNG、JPG 或 WebP 图片")
   }
   if (next.some(file => !file.size || file.size > 15000000)) return notify("每张图片须非空且不超过 15 MB")
-  step.files = next
-  update()
+  target.files = next
+  return true
+}
+
+function addFiles(files) {
+  if (addImages(step, files)) update()
 }
 
 function update() {
@@ -127,7 +131,9 @@ export function renderImages(current, changed) {
   $("#formats").textContent = count && !picker.multiple
     ? "拖拽、点击上传或 " + shortcut + " V 粘贴图片"
     : "PNG、JPG、WebP · 单张不超过 15 MB"
-  $("#size").options[0].textContent = count ? "跟随首图比例" : "默认 · 1024 × 1024"
+  const retouch = step.id === "retouch"
+  $("#size").options[0].textContent = retouch ? "跟随原图比例" : count ? "跟随首图比例" : "默认 · 1024 × 1024"
+  drop.textContent = retouch ? (count ? "松开以替换人像照片" : "松开以添加人像照片") : "松开以添加参考图"
 }
 
 picker.onchange = () => {

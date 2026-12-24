@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     images_generate,
+    images_portrait_retouch,
     prompts_formula_rewrite,
     prompts_reverse,
     utils,
@@ -9,6 +10,7 @@ from app.api.routes import (
 
 api_router = APIRouter()
 api_router.include_router(images_generate.router)
+api_router.include_router(images_portrait_retouch.router)
 api_router.include_router(prompts_formula_rewrite.router)
 api_router.include_router(prompts_reverse.router)
 api_router.include_router(utils.router)

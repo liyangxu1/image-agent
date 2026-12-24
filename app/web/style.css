@@ -114,7 +114,7 @@ textarea::placeholder, input::placeholder { color: #8b9294 }
 #note { height: 4.15rem }
 #original { height: 5.34rem }
 #rule { height: 3.74rem }
-#prompt { height: 7.6rem }
+#prompt, #retouch-prompt { height: 7.6rem }
 #view-formula, .hint { font-size: .89rem }
 .params { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .76rem 1.05rem; font-size: .96rem }
 .params label { font-size: .97rem }
@@ -222,7 +222,7 @@ body[data-step=reverse] #photos { min-height: 13rem }
 #photo { flex: 1; width: 100%; min-height: 17rem }
 #generated .label { padding: 0 .15rem .5rem }
 #image-info { font-size: .86rem; white-space: pre-wrap }
-#reuse { font-size: .95rem }
+#generated .pair { gap: 1rem; font-size: .95rem }
 #details { border: 1px solid var(--line); border-radius: var(--radius); font-size: 1rem }
 summary { list-style: none; display: flex; align-items: center; gap: .72rem; padding: .76rem .99rem; font-weight: 540 }
 summary::-webkit-details-marker { display: none }
@@ -265,6 +265,7 @@ dialog .close { padding: .42rem; border-radius: 50%; font-size: 1.16rem }
   .editor-head .pair { gap: .68rem }
 }
 @media (max-width: 970px) {
+  .top { gap: 1rem; padding-inline: 1.12rem }
   .tools :is(button:not(#health), a) span { display: none }
   .tools svg { width: 1.4rem; height: 1.4rem }
   #prompt-tabs { gap: .1rem }
@@ -290,6 +291,7 @@ dialog .close { padding: .42rem; border-radius: 50%; font-size: 1.16rem }
   h1,h2 { font-size: 1.25rem }
   h3 { font-size: 1.11rem }
   .field :is(input,select,textarea), #full-text, #results textarea { font-size: 16px }
+  #retouch-prompt::placeholder { text-wrap: balance }
   #run { font-size: 1.12rem }
   #run kbd { display: none }
   .heading { min-height: 2.37rem }
@@ -321,8 +323,11 @@ dialog .close { padding: .42rem; border-radius: 50%; font-size: 1.16rem }
   code { font-size: .82rem; margin: 0 }
   #details > div { padding: .64rem }
 }
-@media(max-width: 370px) {
-  nav button svg, #health span+span { display: none }
+@media (max-width: 395px) {
+  nav button svg { display: none }
+}
+@media (max-width: 370px) {
+  #health span+span { display: none }
   .brand { font-size: 1.16rem }
   #prompt-tabs button { padding-inline: .1rem; font-size: .92rem }
 }

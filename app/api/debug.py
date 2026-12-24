@@ -6,7 +6,12 @@ from fastapi import APIRouter, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.core.config import settings
-from app.services import prompts_formula_rewrite, prompts_reverse, sub2api
+from app.services import (
+    images_portrait_retouch,
+    prompts_formula_rewrite,
+    prompts_reverse,
+    sub2api,
+)
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 router = APIRouter(prefix="/debug", include_in_schema=False)
@@ -39,6 +44,7 @@ def debug_config() -> JSONResponse:
             "model": settings.SUB2API_ANALYSIS_MODEL,
             "reverse": _prompt_text(prompts_reverse.RULES_PATH),
             "formula": _prompt_text(prompts_formula_rewrite.RULES_PATH),
+            "retouch": _prompt_text(images_portrait_retouch.RULES_PATH),
         },
         headers={"Cache-Control": "no-store"},
     )

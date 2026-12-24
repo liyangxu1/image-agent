@@ -3,36 +3,44 @@ export const steps = {
   reverse: {
     title: "反推", action: "反推提示词", endpoint: "prompts_reverse",
     help: "上传参考图后，在这里查看中英文提示词",
-    inputs: ["system_prompt", "prompt"], outputs: ["prompt_zh", "prompt_en"],
+    limit: 1, inputs: ["system_prompt", "prompt"], outputs: ["prompt_zh", "prompt_en"],
   },
   rewrite: {
     title: "改写", action: "改写提示词", endpoint: "prompts_formula_rewrite",
     help: "输入原始提示词后，在这里查看改写结果",
-    inputs: ["rewrite_prompt", "original_prompt"], outputs: ["rewritten"],
+    limit: 8, inputs: ["rewrite_prompt", "original_prompt"], outputs: ["rewritten"],
   },
   generate: {
     title: "生成", action: "生成图片", endpoint: "images_generate",
     help: "输入提示词，可选 0–8 张参考图，生成后在这里查看图片",
-    inputs: ["prompt"], outputs: [],
+    limit: 8, inputs: ["prompt"], outputs: [], imageName: "generated",
+  },
+  retouch: {
+    title: "精修", action: "开始精修", endpoint: "images_portrait_retouch",
+    help: "上传一张人像照片，精修后在这里查看图片",
+    limit: 1, inputs: ["prompt"], outputs: [], imageName: "retouched",
   },
 }
 
 export function createStep(id, config) {
+  const imageInputs = { prompt: "", size: "", pixels: "", quality: "high", output_format: "png", complexity: "" }
   const inputs = {
     reverse: { model: config.model, reasoning_effort: "", prompt: "", system_prompt: "" },
     rewrite: { model: "", reasoning_effort: "", original_prompt: "", rewrite_prompt: "" },
-    generate: { prompt: "", size: "", pixels: "", quality: "high", output_format: "png", complexity: "" },
+    generate: imageInputs,
+    retouch: imageInputs,
   }[id]
   return {
     id, ...steps[id], url: config.api + "/" + steps[id].endpoint,
     values: { ...inputs }, originals: { ...inputs }, files: [], carry: true,
-    limit: id === "reverse" ? 1 : 8, pending: false, last: null,
+    pending: false, last: null,
   }
 }
 
 export function ready(step) {
   const values = step.values
   if (step.id === "reverse") return step.files.length === 1 && !!values.model.trim()
+  if (step.id === "retouch") return step.files.length === 1
   if (step.id === "rewrite") return !!values.original_prompt.trim()
   return !!values.prompt.trim()
 }
@@ -78,7 +86,7 @@ export async function execute(step, record) {
   try {
     const res = await fetch(step.url, { method: "POST", body: data })
     record.status = res.status
-    if (!res.ok || step.id !== "generate") {
+    if (!res.ok || !step.imageName) {
       const json = await res.json().catch(() => null)
       record.response = json
       if (!res.ok || !json) {
@@ -95,7 +103,7 @@ export async function execute(step, record) {
         record.error = "未收到可预览的图片"
         return
       }
-      const file = new File([blob], "generated." + ext, { type: blob.type })
+      const file = new File([blob], step.imageName + "." + ext, { type: blob.type })
       const bitmap = await createImageBitmap(file)
       record.response = { ...metadata(file), width: bitmap.width, height: bitmap.height }
       bitmap.close()
@@ -118,9 +126,8 @@ export function applyResult(step, record) {
 export function fromRecord(config, record) {
   const step = createStep(record.id, config)
   Object.assign(step.values, record.values)
-  for (const key of ["original_prompt", "prompt"]) {
-    if (step.id !== "reverse" && key in step.values) step.originals[key] = step.values[key]
-  }
+  if (step.id === "rewrite") step.originals.original_prompt = step.values.original_prompt
+  if (step.id === "generate") step.originals.prompt = step.values.prompt
   step.files = [...record.files]
   step.carry = record.carry
   applyResult(step, record)
