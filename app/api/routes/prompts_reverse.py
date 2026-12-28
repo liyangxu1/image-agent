@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 
-from app.services.prompts_reverse import ReversePrompts, reverse_prompts
-from app.services.sub2api import MAX_IMAGE_BYTES
+from app.api.images import ImageFile, single_image_file
+from app.services.prompts_reverse import ReverseMode, ReversePrompts, reverse_prompts
+from app.services.sub2api import OptionalReasoningEffort
 
 router = APIRouter(tags=["prompts"])
 
@@ -21,34 +22,39 @@ router = APIRouter(tags=["prompts"])
 )
 async def prompts_reverse(
     request: Request,
-    image: Annotated[
-        UploadFile, File(description="一张 PNG、JPEG 或 WebP 参考图，最大 15 MB")
-    ],
+    image: ImageFile,
     model: Annotated[
         str,
         Form(
             pattern=r"\S", description="Sub2API 视觉模型名称", examples=["gpt-6.1-sol"]
         ),
     ],
+    mode: Annotated[
+        ReverseMode,
+        Form(description="standard 标准反推（默认），faithful 定稿还原。均分析一次"),
+    ] = "standard",
+    reasoning_effort: Annotated[
+        OptionalReasoningEffort,
+        Form(description="思考程度，可用档位取决于所选模型，留空使用模型默认值"),
+    ] = None,
     prompt: Annotated[
-        str | None, Form(description="附加画面要求，留空时按默认规则反推")
+        str | None, Form(description="附加画面要求，与反推规则一起使用")
+    ] = None,
+    system_prompt: Annotated[
+        str | None,
+        Form(
+            description="仅覆盖本次所选模式的规则，留空使用对应默认文件。可传纯文本或包含双语模板的完整规则。"
+        ),
     ] = None,
 ) -> ReversePrompts:
-    """提取电商摄影画面，剔除原图中的文字和图形标注，返回中文和 Midjourney 英文提示词。"""
-    # 单值文件参数默认只取最后一个，显式拒绝同名重复上传。
-    form = await request.form()
-    if len(form.getlist("image")) != 1:
-        raise HTTPException(
-            422, detail={"code": "INVALID_IMAGE_COUNT", "message": "请只上传一张参考图"}
-        )
-    if image.size is not None and not 0 < image.size <= MAX_IMAGE_BYTES:
-        raise HTTPException(
-            413,
-            detail={
-                "code": "IMAGE_SIZE_INVALID",
-                "message": "参考图须非空且不超过 15 MB",
-            },
-        )
+    """标准反推忽略文字和小图，定稿还原保留分区、字标与留白。均返回中英文提示词。"""
+    source = await single_image_file(request, image)
     return await run_in_threadpool(
-        reverse_prompts, image=image.file, model=model, prompt=prompt
+        reverse_prompts,
+        image=source,
+        mode=mode,
+        model=model,
+        reasoning_effort=reasoning_effort,
+        prompt=prompt,
+        system_prompt=system_prompt,
     )

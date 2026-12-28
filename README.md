@@ -1,100 +1,26 @@
 # image-agent
-图像生成接口以及skill
 
-## 本地开发
+## 启动方式
 
-后端基于 [FastAPI 官方全栈模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend) 精简，保留了[原模板的 MIT 许可](licenses/fastapi-template-LICENSE)。支持从电商参考图反推中英文提示词、纯文字生图和带参考图生图。
+使用 Python 3.13 或更高版本，安装 [pyproject.toml](pyproject.toml) 中声明的依赖。
 
-使用 Python 3.13 或更高版本。项目依赖与开发依赖见 [pyproject.toml](pyproject.toml)。在已具备依赖的环境中，从仓库根目录启动服务。
+参考 [.env.example](.env.example) 在项目根目录的 `.env` 中填写 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。
+
+在项目根目录运行以下命令启动服务。
 
 ```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload --reload-dir app
+python -m app
 ```
 
-- [Swagger UI](http://127.0.0.1:8001/docs) 可直接调试接口。
-- [ReDoc](http://127.0.0.1:8001/redoc) 用于浏览接口说明。
-- [OpenAPI](http://127.0.0.1:8001/api/v1/openapi.json) 提供接口定义。
-- [健康检查](http://127.0.0.1:8001/api/v1/utils/health-check/) 正常时返回 `true`。
+服务默认监听 `0.0.0.0:8001`。本机访问 [http://127.0.0.1:8001/](http://127.0.0.1:8001/)，同一局域网内的设备使用 `http://<主机局域网 IP>:8001/`。
 
-同一局域网的设备可将地址中的 `127.0.0.1` 换成开发机的局域网 IP。开发服务未启用认证，请仅在可信网络中运行。
+## 接口列表
 
-## 配置与路由
-
-默认配置可直接启动。需要更改项目名称或接口前缀时，参考 [.env.example](.env.example) 在根目录创建 `.env`，修改后重启服务。系统环境变量优先于文件配置。
-
-在 `app/api/routes/` 下按业务模块新增路由，在 [app/api/main.py](app/api/main.py) 注册。应用入口 [app/main.py](app/main.py) 统一添加 `/api/v1` 前缀。
-
-反推和生图共用本机 `.env` 中的 `SUB2API_BASE_URL`（含 `/v1`）和 `SUB2API_API_KEY`。密钥只保存在服务端，健康检查无需配置模型。
-
-## 生图
-
-`POST /api/v1/images_generate` 使用 `multipart/form-data`。成功时直接返回一张图片，下载文件名为 `generated.png`、`generated.jpeg` 或 `generated.webp`。
-
-| 参数 | 必填 | 用法 |
+| 方法 | 默认路径 | 功能 |
 | --- | --- | --- |
-| `prompt` | 是 | 非空的生图提示词，原文发送给模型 |
-| `image` | 否 | 0–8 张单帧 PNG、JPEG 或 WebP 参考图，每张最大 15 MB。多张图重复使用 `image` 字段，顺序与上传顺序一致 |
-| `size` | 否 | 图片尺寸，可指定 `1536x1024` 等宽高，或传 `auto` 让模型选择。省略时无图默认 `1024x1024`，有图按首图比例计算 |
-| `quality` | 否 | 图片质量，支持 `auto`、`low`、`medium`、`high`、`xhigh`、`max`，默认 `high` |
-| `output_format` | 否 | 输出格式，支持 `png`、`jpeg`、`webp`，默认 `png` |
-| `complexity` | 否 | 生成前的规划复杂度，支持 `low`、`medium`、`high`，省略时使用模型默认值 |
-
-**纯文字生图**时省略 `image`，默认请求 1024 × 1024 的方图。
-
-```bash
-curl --fail --show-error http://127.0.0.1:8001/api/v1/images_generate \
-  --form-string 'prompt=一台黑色相机置于浅灰色无缝背景上，柔和侧光，写实产品摄影' \
-  --output camera.png
-```
-
-**带图生图**时，指定的 `size` 优先于首图比例。下例使用两张图并指定四个可选参数，单张时只传一个 `image` 即可。
-
-```bash
-curl --fail --show-error http://127.0.0.1:8001/api/v1/images_generate \
-  --form-string 'prompt=保持第一张图的相机构图和外观，采用第二张图的背景与光线' \
-  -F 'image=@/path/to/camera.jpg' \
-  -F 'image=@/path/to/scene.png' \
-  -F 'size=1536x1024' \
-  -F 'quality=high' \
-  -F 'output_format=webp' \
-  -F 'complexity=medium' \
-  --output generated.webp
-```
-
-最终像素尺寸由上游模型决定。若上游返回的格式不同，服务端会将原图转为指定格式，不重复生图。转为 JPEG 时透明区域使用白底。
-
-接口固定使用 Sub2API，模型由 `SUB2API_IMAGE_MODEL` 指定，默认为 `gpt-image-2.5-sunburst`。代码保留了显式调用 OpenAI 的方式，当前接口不读取 OpenAI 密钥，也不会自动切换服务商。请求结束后清理服务器临时文件。
-
-参考图为空或过大返回 `413`，提示词、图片数量或格式有误返回 `422`。上游调用或图片异常返回 `502`，配置缺失、限流或服务繁忙返回 `503`。连接中断或超时返回 `504`，上游可能仍在生成，服务不会自动重试。
-
-## 提示词反推
-
-`POST /api/v1/prompts_reverse` 使用 `multipart/form-data`。
-
-| 参数 | 必填 | 用法 |
-| --- | --- | --- |
-| `image` | 是 | 一张单帧 PNG、JPEG 或 WebP 文件，最大 15 MB |
-| `model` | 是 | 指定支持图片输入和结构化输出的 Sub2API 模型，例如 `gpt-6.1-sol`。服务不会自动切换模型 |
-| `prompt` | 否 | 仅补充需要调整的画面细节。省略、留空或只传空白均使用默认规则 |
-
-将命令中的文件路径换成实际参考图路径即可调用。移除最后的 `prompt` 参数即可使用默认规则。
-
-```bash
-curl http://127.0.0.1:8001/api/v1/prompts_reverse \
-  -F 'image=@/path/to/product.jpg' \
-  -F 'model=gpt-6.1-sol' \
-  --form-string 'prompt=背景换成纯白无影背景，光影改成暖金色自然光'
-```
-
-成功时返回中文提示词和 Midjourney 英文提示词。
-
-```json
-{
-  "prompt_zh": "8K超写实电商产品摄影，黑色相机正面居中，镜片呈深蓝色反光，纯白无影背景，暖金色自然光，画面无任何文字、logo、箭头、标注、数字、小插图，无多余装饰元素",
-  "prompt_en": "8K ultra-realistic e-commerce product photography, a centered black camera viewed from the front, deep blue reflections on the lens, pure white seamless background, warm golden natural light, no text, logos, arrows, labels, numbers or extra graphics"
-}
-```
-
-[固定规则与双语模板](prompt/prompts_reverse.md) 每次请求都会重新读取，修改后无需重启。保留文件末尾的 JSON 代码块和每种语言各一个 `{content}` 占位符。服务端将模型返回的正文填入模板，确保固定开头和禁令各出现一次。
-
-参考图会发送给指定的 [Sub2API 视觉模型](app/services/sub2api.py) 分析，请求结束后清理本机临时文件。图片为空或超过限制返回 `413`，参数或图片无效返回 `422`，上游调用或输出异常返回 `502`，配置缺失、限流或服务繁忙返回 `503`。
+| `POST` | `/api/v1/prompts_reverse` | 从一张参考图反推中英文提示词，支持标准反推和定稿还原 |
+| `POST` | `/api/v1/prompts_formula_rewrite` | 按默认或自定义公式将原始提示词改写为中文生图提示词 |
+| `POST` | `/api/v1/scene_decision` | 结合参考图、产品资料和策划内容，分析场景、配色、布光、构图和风格 |
+| `POST` | `/api/v1/images_generate` | 根据提示词和可选参考图生成一张图片 |
+| `POST` | `/api/v1/images_portrait_retouch` | 精修一张人像照片，可补充精修要求 |
+| `GET` | `/api/v1/utils/health-check/` | 获取服务状态 |
