@@ -43,6 +43,7 @@ def debug_config() -> JSONResponse:
             "api": settings.API_V1_STR,
             "model": settings.SUB2API_ANALYSIS_MODEL,
             "reverse": _prompt_text(prompts_reverse.RULES_PATH),
+            "reverse_faithful": _prompt_text(prompts_reverse.FAITHFUL_RULES_PATH),
             "formula": _prompt_text(prompts_formula_rewrite.RULES_PATH),
             "retouch": _prompt_text(images_portrait_retouch.RULES_PATH),
         },

@@ -31,6 +31,14 @@
         <button type="button" id="reset" class="muted"><i data-icon="RotateCcw"></i>重置</button>
       </div>
       <fieldset id="inputs" disabled>
+        <section class="field reverse-mode" data-for="reverse">
+          <span id="mode-label">反推模式</span>
+          <div class="mode-options" role="radiogroup" aria-labelledby="mode-label" aria-describedby="mode-hint">
+            <label><input name="mode" type="radio" value="standard" checked><i data-icon="Check"></i>标准反推</label>
+            <label><input name="mode" type="radio" value="faithful"><i data-icon="Check"></i>定稿还原</label>
+          </div>
+          <p class="hint" id="mode-hint" aria-live="polite"></p>
+        </section>
         <section class="references">
           <div class="label">
             <label for="picker"><span data-for="reverse rewrite generate">参考图</span><span data-for="retouch" hidden>人像照片</span><span class="required" data-for="reverse retouch">*</span></label>
@@ -178,6 +186,7 @@
             <div class="pair">
               <button id="to-rewrite" class="outline link">去改写<i data-icon="ArrowRight"></i></button>
               <button id="to-generate" class="outline">去生图<i data-icon="ArrowRight"></i></button>
+              <label id="reverse-carry-label" hidden><input type="checkbox" id="reverse-carry">同时带入参考图</label>
             </div>
           </section>
           <section>

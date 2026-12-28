@@ -13,7 +13,7 @@ const restore = $("#restore")
 let step, config, current, changed, send
 
 function defaultText(key) {
-  if (key === "system_prompt") return config.reverse
+  if (key === "system_prompt") return step.values.mode === "faithful" ? config.reverse_faithful : config.reverse
   if (key === "rewrite_prompt") return config.formula
   if (key === "retouch_rules") return config.retouch
   return ""
@@ -73,6 +73,8 @@ function selectField(key) {
   text.setSelectionRange(0, 0)
   if (readOnly) {
     $("#scope").textContent = "默认规则只读，补充要求会追加在规则之后"
+  } else if (key === "system_prompt") {
+    $("#scope").textContent = "仅覆盖当前模式的规则，不修改默认文件"
   } else if (isRule) {
     $("#scope").textContent = "仅本次调试生效，不修改默认文件"
   } else {

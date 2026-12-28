@@ -173,14 +173,20 @@ def read_image(source: BinaryIO) -> tuple[bytes, str, tuple[int, int]]:
     return data, mime, (width, height)
 
 
-def image_input(source: BinaryIO) -> dict[str, str]:
-    """将参考图文件转换为 Responses 接口的图片输入。"""
-    data, mime, _ = read_image(source)
-    return {
+def _image_input_with_size(source: BinaryIO) -> tuple[dict[str, str], tuple[int, int]]:
+    """一次校验和编码，同时保留按拍摄方向显示的画幅。"""
+    data, mime, size = read_image(source)
+    content = {
         "type": "input_image",
         "detail": "high",
         "image_url": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}",
     }
+    return content, size
+
+
+def image_input(source: BinaryIO) -> dict[str, str]:
+    """将参考图文件转换为 Responses 接口的图片输入。"""
+    return _image_input_with_size(source)[0]
 
 
 def _parse_response[T: BaseModel](raw: bytes, output_type: type[T]) -> T:
@@ -210,12 +216,19 @@ def analyze_image[T: BaseModel = ReferenceDescription](
     prompt: str,
     model: str,
     extra_prompt: str | None = None,
+    include_dimensions: bool = False,
     reasoning_effort: ReasoningEffort | None = None,
     output_type: type[T] = ReferenceDescription,
 ) -> T:
     """固定规则放在指令中，附加要求和参考图作为同一次调用的用户输入。"""
     with image.open("rb") as source:
-        content = [image_input(source)]
+        reference, (width, height) = _image_input_with_size(source)
+    content = [reference]
+    if include_dimensions:
+        shape = "正方形" if width == height else "横幅" if width > height else "竖幅"
+        content.append(
+            {"type": "input_text", "text": f"画幅为{width}×{height}像素，{shape}。"}
+        )
     if extra_prompt and extra_prompt.strip():
         content.append({"type": "input_text", "text": extra_prompt.strip()})
     return request_structured(

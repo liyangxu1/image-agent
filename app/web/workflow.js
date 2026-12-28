@@ -22,19 +22,34 @@ export const steps = {
   },
 }
 
-export function createStep(id, config) {
+export const reverseModes = {
+  standard: { title: "标准反推", hint: "提取主体和光影，忽略文字、字标和小图。" },
+  faithful: { title: "定稿还原", hint: "保留定稿的分区、字标、光影和留白。" },
+}
+
+export function createStep(id, config, mode = "standard") {
   const imageInputs = { prompt: "", size: "", pixels: "", quality: "high", output_format: "png", complexity: "" }
   const inputs = {
-    reverse: { model: config.model, reasoning_effort: "", prompt: "", system_prompt: "" },
+    reverse: { mode, model: config.model, reasoning_effort: "", prompt: "", system_prompt: "" },
     rewrite: { model: "", reasoning_effort: "", original_prompt: "", rewrite_prompt: "" },
     generate: imageInputs,
     retouch: imageInputs,
   }[id]
   return {
     id, ...steps[id], url: config.api + "/" + steps[id].endpoint,
-    values: { ...inputs }, originals: { ...inputs }, files: [], carry: true,
+    values: { ...inputs }, originals: { ...inputs }, files: [], carry: mode !== "faithful",
     pending: false, last: null,
   }
+}
+
+export function switchReverseMode(step, config, mode) {
+  // 共用参考图和分析参数，分别保留各模式的规则草稿，避免混用禁令。
+  const next = createStep("reverse", config, mode)
+  const { model, reasoning_effort, prompt, system_prompt } = step.values
+  next.rulesByMode = { ...step.rulesByMode, [step.values.mode]: system_prompt }
+  Object.assign(next.values, { model, reasoning_effort, prompt, system_prompt: next.rulesByMode[mode] || "" })
+  next.files = step.files
+  return next
 }
 
 export function ready(step) {
@@ -124,7 +139,7 @@ export function applyResult(step, record) {
 }
 
 export function fromRecord(config, record) {
-  const step = createStep(record.id, config)
+  const step = createStep(record.id, config, record.values.mode)
   Object.assign(step.values, record.values)
   if (step.id === "rewrite") step.originals.original_prompt = step.values.original_prompt
   if (step.id === "generate") step.originals.prompt = step.values.prompt

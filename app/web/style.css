@@ -70,7 +70,25 @@ main { display: grid; grid-template-columns: 36.2% minmax(0,1fr); min-height: ca
 #inputs { flex: 1; gap: 1.05rem }
 .references { flex: 1; gap: .65rem }
 .field { gap: .44rem }
-.field label, .references label { font-weight: 590; font-size: 1.04rem }
+.field label, .references label, #mode-label { font-weight: 590; font-size: 1.04rem }
+.reverse-mode { gap: .32rem }
+@media (min-width: 801px) {
+  .reverse-mode { margin-top: -.46rem }
+  #mode-hint { font-size: .97rem }
+}
+.mode-options { display: grid; grid-template-columns: 1fr 1fr; gap: .68rem }
+.mode-options label {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: .46rem;
+  min-height: 2.95rem; border: 1px solid var(--border); border-radius: var(--radius); font-weight: 500;
+}
+.mode-options input[type=radio] { position: absolute; inset: 0; margin: 0; height: 100%; opacity: 0; cursor: pointer }
+.mode-options label:has(:enabled):hover { border-color: #75b6a8 }
+.mode-options label:has(:checked) { background: var(--mint); color: var(--green); border-color: currentColor; font-weight: 620 }
+.mode-options label:has(:focus-visible) { outline: 2px solid #148a76; outline-offset: 3px }
+.mode-options label:has(:disabled) { opacity: .65 }
+.mode-options input:disabled { cursor: not-allowed }
+.mode-options input:not(:checked) + svg { display: none }
+.mode-options svg { stroke-width: 2.4 }
 .analysis-params { display: flex; flex-wrap: wrap; gap: .72rem }
 .analysis-params .field { flex: 1 1 9rem }
 .analysis-params .field:first-child { flex: 1.36 1 12.24rem }
@@ -129,8 +147,9 @@ kbd { font-family: inherit; font-weight: 500; letter-spacing: .02em }
 /* 参考图按提交顺序显示。 */
 #photos { display: grid; flex: 1; gap: .65rem; min-height: 8.2rem }
 body[data-step=reverse] .references { gap: .75rem }
-body[data-step=reverse] .upload { padding-top: 1.18rem }
-body[data-step=reverse] #photos { min-height: 13rem }
+body[data-step=reverse] .blank .upload { gap: .55rem; padding: .68rem 0 }
+body[data-step=reverse] .blank .upload svg { width: 2.46rem; height: 2.46rem }
+body[data-step=reverse] #photos.blank { min-height: 8.7rem }
 .upload { flex-direction: column; border: 1.5px dashed #75b6a8; background: #f3fbf8; color: var(--green); border-radius: .73rem }
 .upload:hover:not(:disabled) { border-color: var(--green); background: #e7f8f1 }
 .upload span { font-size: .9rem; font-weight: 400; color: var(--muted) }
@@ -211,13 +230,14 @@ body[data-step=reverse] #photos { min-height: 13rem }
 #bilingual textarea[lang] { font-size: 1.16rem; line-height: 1.59 }
 #bilingual textarea:is(:hover,:focus), #output-text:focus { border-color: #93c9b7 }
 #bilingual .pair, #rewritten .pair { gap: .88rem }
+#bilingual .pair { flex-wrap: wrap }
 #bilingual .outline, #use-rewrite { padding: .64rem 1.12rem; min-width: 7.4rem }
 #rewritten { flex: 1; display: flex; flex-direction: column; gap: 1.2rem; padding: .12rem .3rem .38rem }
 .document { display: flex; flex-direction: column; flex: 1; padding: 1.18rem; border: 1px solid var(--border); border-radius: var(--radius); gap: 1.5rem }
 .document label { display: flex; gap: .45rem; align-items: center; font-size: 1.18rem; font-weight: 600 }
 #output-text { font-size: 1.1rem; line-height: 1.65 }
 #rewritten .pair { justify-content: flex-end }
-#rewritten .pair label { display: flex; align-items: center; gap: .42rem; cursor: pointer }
+#rewritten .pair label, #reverse-carry-label { display: flex; align-items: center; gap: .42rem; cursor: pointer }
 #generated { display: flex; flex: 1; flex-direction: column; gap: .64rem }
 #photo { flex: 1; width: 100%; min-height: 17rem }
 #generated .label { padding: 0 .15rem .5rem }

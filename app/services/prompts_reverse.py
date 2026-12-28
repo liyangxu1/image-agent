@@ -1,10 +1,10 @@
-"""按电商摄影规则从单张参考图提取中英文提示词。"""
+"""按标准反推或定稿还原规则从一张参考图提取中英文提示词。"""
 
 import re
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.services import sub2api
 
 RULES_PATH = Path(__file__).resolve().parents[2] / "prompt" / "prompts_reverse.md"
+FAITHFUL_RULES_PATH = RULES_PATH.with_name("prompts_reverse_faithful.md")
+ReverseMode = Literal["standard", "faithful"]
 SEPARATORS = " \r\t\n，。,.；;"
 
 
@@ -22,13 +24,19 @@ class ReversePrompts(BaseModel):
     prompt_en: str = Field(min_length=1, description="Midjourney 英文提示词")
 
 
-def _load_rules(system_prompt: str | None = None) -> tuple[str, ReversePrompts | None]:
+def _load_rules(
+    system_prompt: str | None = None, mode: ReverseMode = "standard"
+) -> tuple[str, ReversePrompts | None]:
     # 自定义规则仅用于当前请求，纯文本直接使用模型双语正文。
     override = (system_prompt or "").strip()
     try:
-        rules = override or RULES_PATH.read_text(encoding="utf-8").strip()
+        path = FAITHFUL_RULES_PATH if mode == "faithful" else RULES_PATH
+        rules = override or path.read_text(encoding="utf-8").strip()
+        if not rules:
+            raise ValueError("缺少反推规则")
         instructions, marker, block = rules.rpartition("```json")
-        if override and not marker:
+        # 定稿还原保留原有字标，默认直接使用双语正文。
+        if not marker and (override or mode == "faithful"):
             return rules, None
         if not marker or not instructions.strip() or not block.endswith("```"):
             raise ValueError("缺少反推规则或文末 JSON 模板")
@@ -83,8 +91,9 @@ def reverse_prompts(
     prompt: str | None = None,
     system_prompt: str | None = None,
     reasoning_effort: sub2api.ReasoningEffort | None = None,
+    mode: ReverseMode = "standard",
 ) -> ReversePrompts:
-    rules, templates = _load_rules(system_prompt)
+    rules, templates = _load_rules(system_prompt, mode)
 
     # 每次上传使用独立临时文件，不使用客户端文件名，成功或失败后都清理。
     with TemporaryDirectory(prefix="image-agent-reverse-") as directory:
@@ -96,6 +105,7 @@ def reverse_prompts(
             model=model,
             prompt=rules,
             extra_prompt=prompt,
+            include_dimensions=mode == "faithful",
             reasoning_effort=reasoning_effort,
             output_type=ReversePrompts,
         )

@@ -1,6 +1,6 @@
 import { $, all, icon, notify, readableSize, shortcut, showImage } from "./ui.js"
-import { applyResult, createStep, describe, execute, fromRecord, ready, snapshot, steps } from "./workflow.js"
-import { bindPrompts, closeEditor } from "./prompts.js"
+import { applyResult, createStep, describe, execute, fromRecord, ready, reverseModes, snapshot, steps, switchReverseMode } from "./workflow.js"
+import { bindPrompts, closeEditor, openEditor } from "./prompts.js"
 import { addImages, renderImages } from "./images.js"
 import { closeModels, loadModels, syncEfforts } from "./models.js"
 
@@ -80,6 +80,13 @@ function display(step) {
   $("#run svg").replaceWith(icon(step.pending ? "LoaderCircle" : "Sparkles"))
   $("#run").classList.toggle("running", step.pending)
   $("#carry").checked = step.carry
+  if (step.id === "reverse") {
+    const mode = step.values.mode
+    for (const option of all('input[name="mode"]')) option.checked = option.value === mode
+    $("#mode-hint").textContent = reverseModes[mode].hint
+    $("#reverse-carry-label").hidden = mode !== "faithful"
+    $("#reverse-carry").checked = step.carry
+  }
   bindPrompts(step, config, updateInputs, transfer)
   closeModels()
   if ("reasoning_effort" in step.values) syncEfforts(step.values.reasoning_effort)
@@ -144,7 +151,8 @@ function showHistory() {
   for (const item of history) {
     const entry = document.createElement("button")
     const header = document.createElement("strong")
-    header.textContent = steps[item.id].action + " · " + (item.error ? "失败" : "成功") + " · " + item.elapsed.toFixed(1) + " s"
+    const action = item.id === "reverse" ? reverseModes[item.values.mode].title : steps[item.id].action
+    header.textContent = action + " · " + (item.error ? "失败" : "成功") + " · " + item.elapsed.toFixed(1) + " s"
     const hint = document.createElement("span")
     const when = new Date(item.time).toLocaleTimeString("zh-CN")
     const label = item.params.original_prompt || item.params.prompt || item.files[0]?.name || ""
@@ -188,6 +196,15 @@ async function init() {
 
 for (const el of all("[data-icon]")) el.replaceWith(icon(el.dataset.icon))
 for (const tab of all("nav button")) tab.onclick = () => { if (active) switchTo(work[tab.dataset.step]) }
+for (const option of all('input[name="mode"]')) {
+  option.onchange = () => {
+    if (!option.checked || active.id !== "reverse" || active.pending || option.value === active.values.mode) return
+    const editing = !$("#editor").hidden
+    work.reverse = switchReverseMode(active, config, option.value)
+    display(work.reverse)
+    if (editing) openEditor("system_prompt")
+  }
+}
 $("#run kbd").textContent = shortcut + " ↵"
 $("#health").onclick = () => config ? checkHealth() : location.reload()
 $("#reset").onclick = () => {
@@ -207,7 +224,7 @@ $("#to-retouch").onclick = () => {
   target.last = null
   switchTo(target)
 }
-$("#carry").onchange = event => { active.carry = event.target.checked }
+$("#carry").onchange = $("#reverse-carry").onchange = event => { active.carry = event.target.checked }
 $("#expand").onclick = $("#photo").onclick = () => showImage(outputURL)
 $("#retry").onclick = submit
 details.ontoggle = () => {
